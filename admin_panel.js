@@ -86,6 +86,19 @@ const SYSTEM_ROLE_LABELS = {
   VERIF: '🔓 Верифицирован (Verif)'
 };
 
+const RANK_ROLE_LABELS = {
+  RANK_1: '1 | Начальный ранг семьи',
+  RANK_2_BEGOV: '2 | Begov',
+  RANK_3_MAIN: '3 | Main',
+  RANK_4_MAIN_PLUS: '4 | Main+',
+  RECRUIT: '5 | Recruiting (рекрутёр)',
+  RANK_6_HIGH: '6 | High',
+  DEP_CHIEF_RECRUIT: '7 | Dep Chief Recruit',
+  CHIEF_RECRUIT: '8 | Chief Recruit',
+  DEP_LEADER: '9 | Заместитель лидера',
+  LEADER: '10 | Лидер семьи'
+};
+
 const ACCESS_ROLE_LABELS = {
   ADMIN_ACCESS: '🛠 Доступ к Админ-панели',
   RECRUIT_CALLERS: '📞 Обзвонники набора (кто проводит обзвон)',
@@ -113,6 +126,7 @@ const SYSTEM_CHANNEL_LABELS = {
   WARNS_WORKOFF: '🛠 Отработка выговоров',
   TAGS: '📣 Общие сборы (MCL/ВЗ/РП)',
   CAPT_TAGS: '🔫 Сборы на Капты',
+  CAPTS_VOICE_ID: '🎤 Голосовой канал сборов капитанов (события)',
   POINTS_REPORTS: '💎 Отчёты на баллы',
   SHOP_ORDERS: '🛍 Заказы магазина',
   PAYOUT_REQUESTS: '💸 Заявки на выплаты',
@@ -838,7 +852,8 @@ async function handleAdmin(interaction, client) {
       new ButtonBuilder().setCustomId('ap_rc_sys').setLabel('⚙️ Системные роли').setStyle(ButtonStyle.Primary),
       new ButtonBuilder().setCustomId('ap_rc_join').setLabel('👋 Роли при вступлении').setStyle(ButtonStyle.Success),
       new ButtonBuilder().setCustomId('ap_rc_promo').setLabel('📈 Ранги повышений').setStyle(ButtonStyle.Primary),
-      new ButtonBuilder().setCustomId('ap_rc_access').setLabel('🔐 Доступы к кнопкам').setStyle(ButtonStyle.Secondary)
+      new ButtonBuilder().setCustomId('ap_rc_access').setLabel('🔐 Доступы к кнопкам').setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder().setCustomId('ap_rc_rank').setLabel('🎖 Ранги и иерархия').setStyle(ButtonStyle.Secondary)
     );
 
     return interaction.reply({ embeds: [embed], components: [row], ephemeral: true });
@@ -890,6 +905,55 @@ async function handleAdmin(interaction, client) {
       content: roleId
         ? `✅ Системная роль **${SYSTEM_ROLE_LABELS[sysKey] || sysKey}** обновлена: <@&${roleId}>`
         : `✅ Привязка для **${SYSTEM_ROLE_LABELS[sysKey] || sysKey}** очищена.`,
+      components: []
+    });
+  }
+
+  if (interaction.isButton() && interaction.customId === 'ap_rc_rank') {
+    const select = new StringSelectMenuBuilder()
+      .setCustomId('ap_rc_rank_pick')
+      .setPlaceholder('🎖 Выберите роль иерархии для привязки...')
+      .addOptions(
+        Object.entries(RANK_ROLE_LABELS).map(([k, label]) => ({
+          label: label.slice(0, 100),
+          description: `Текущий ID: ${config.ROLES[k] || 'не задан'}`,
+          value: k
+        }))
+      );
+
+    return interaction.update({
+      content: '🎖 Выберите роль иерархии (ранги, рекрутёр, лидер), которую нужно переназначить:',
+      embeds: [],
+      components: [new ActionRowBuilder().addComponents(select)]
+    });
+  }
+
+  if (interaction.isStringSelectMenu() && interaction.customId === 'ap_rc_rank_pick') {
+    const rankKey = interaction.values.at(0);
+    const roleSelect = new RoleSelectMenuBuilder()
+      .setCustomId(`ap_rc_rank_save_${rankKey}`)
+      .setPlaceholder('Выберите роль на сервере...')
+      .setMinValues(0)
+      .setMaxValues(1);
+
+    return interaction.update({
+      content: `🎖 Выберите роль для **${RANK_ROLE_LABELS[rankKey] || rankKey}**:`,
+      components: [new ActionRowBuilder().addComponents(roleSelect)]
+    });
+  }
+
+  if (interaction.isRoleSelectMenu() && interaction.customId.startsWith('ap_rc_rank_save_')) {
+    const rankKey = interaction.customId.replace('ap_rc_rank_save_', '');
+    const roleId = interaction.values.at(0) || '';
+    const customRoles = getCustomRoles();
+    if (!customRoles.SYSTEM_ROLES) customRoles.SYSTEM_ROLES = {};
+    customRoles.SYSTEM_ROLES[rankKey] = roleId;
+    saveCustomRoles(customRoles);
+
+    return interaction.update({
+      content: roleId
+        ? `✅ Роль **${RANK_ROLE_LABELS[rankKey] || rankKey}** обновлена: <@&${roleId}>`
+        : `✅ Привязка для **${RANK_ROLE_LABELS[rankKey] || rankKey}** очищена.`,
       components: []
     });
   }
@@ -1166,7 +1230,7 @@ async function handleAdmin(interaction, client) {
   if (interaction.isStringSelectMenu() && interaction.customId === 'ap_ch_pick') {
     const chKey = interaction.values.at(0);
     const isCat = chKey.endsWith('_CATEGORY');
-    const isVoice = chKey.endsWith('_VOICE');
+    const isVoice = chKey.endsWith('_VOICE') || chKey === 'CAPTS_VOICE_ID';
 
     const chSelect = new ChannelSelectMenuBuilder()
       .setCustomId(`ap_ch_save_${chKey}`)

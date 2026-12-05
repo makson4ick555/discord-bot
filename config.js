@@ -83,7 +83,9 @@ module.exports = {
   ROLES,
   CHANNELS,
   EVENTS: {
-    CAPTS_VOICE_ID: process.env.CAPTS_VOICE_ID || '',
+    get CAPTS_VOICE_ID() {
+      return process.env.CAPTS_VOICE_ID || getJson('channels_custom.json', {}).CAPTS_VOICE_ID || '';
+    },
     get ROLE_PRIORITIES() {
       return [
         { roleId: ROLES.CALLER, priority: 1, label: 'Caller' },
